@@ -299,6 +299,16 @@ function blockLabel(l){ return blockKind(l)==="休假" ? "休假" : "Adrian 屏�
 function overlap(a1,a2,b1,b2){ return a1<b2 && b1<a2; }
 function weekdayIdx(dateStr){ return (fromIso(dateStr).getDay()+6)%7; }
 function mdIso(s){ const d=fromIso(s); return (d.getMonth()+1)+"月"+d.getDate()+"日"; }
+// A 固排 can be ended from a given date: stored in skips as "until:YYYY-MM-DD"
+// (that date and every later week are cancelled; earlier weeks stay as history).
+function untilOf(l){ const m=(l.skips||[]).find(x=>String(x).startsWith("until:")); return m?String(m).slice(6):null; }
+function realSkips(l){ return (l.skips||[]).filter(x=>!String(x).startsWith("until:")); }
+function occursOn(l, dateStr){
+  if(l.startDate && dateStr<l.startDate) return false;
+  if((l.skips||[]).includes(dateStr)) return false;
+  const u=untilOf(l); if(u && dateStr>=u) return false;
+  return true;
+}
 function esc(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function toast(msg){
   const t=document.getElementById("toast");
@@ -366,7 +376,7 @@ function buildGridFrame(){
 
 function lessonsForDay(d, dateStr){
   return lessons.filter(l=>{
-    if(l.recurring) return l.day===d && (!l.startDate || dateStr>=l.startDate) && !((l.skips||[]).includes(dateStr));
+    if(l.recurring) return l.day===d && occursOn(l, dateStr);
     return l.date===dateStr;
   });
 }
@@ -509,12 +519,13 @@ function findConflicts(cand){
     if(editingId && l.id===editingId) continue;   // don't clash with the lesson being edited
     if(!overlap(cand.start,cand.end,l.start,l.end)) continue;
     if(cand.recurring && l.recurring){
-      if(l.day===cand.day) hard.push(l);
+      const u=untilOf(l);
+      if(l.day===cand.day && !(u && cand.startDate>=u)) hard.push(l);
     }else if(cand.recurring && !l.recurring){
       if(weekdayIdx(l.date)===cand.day && l.date>=cand.startDate && l.date>=todayStr) skippable.push(l);
       // past one-off dates are history: never block a new 固排
     }else if(!cand.recurring && l.recurring){
-      if(l.day===weekdayIdx(cand.date) && (!l.startDate || cand.date>=l.startDate) && !((l.skips||[]).includes(cand.date))) hard.push(l);
+      if(l.day===weekdayIdx(cand.date) && occursOn(l, cand.date)) hard.push(l);
     }else{
       if(l.date===cand.date) hard.push(l);
     }
@@ -585,7 +596,7 @@ document.getElementById("addForm").addEventListener("submit", async e=>{
         if(!overlap(start,end,l.start,l.end)) continue;
         if(!l.recurring){
           if(l.date===dstr) hard.push(l);
-        }else if(l.day===wd2 && (!l.startDate || dstr>=l.startDate) && !((l.skips||[]).includes(dstr))){
+        }else if(l.day===wd2 && occursOn(l, dstr)){
           if(isBlockType){
             // 休假/屏蔽 overrides weekly 固排: skip that occurrence instead of refusing
             const e2=fixSkips.get(l.id)||{l, dates:[]};
@@ -645,7 +656,7 @@ function openDetail(id, dateStr){
   pendingDelete=l; deleteArmed=false;
   pendingDate=dateStr||null; skipArmed=false;
   const delBtn=document.getElementById("delBtn");
-  delBtn.textContent = l.recurring ? "删除整个固排" : "删除此课";
+  delBtn.textContent = l.recurring ? (pendingDate ? "删除此次及以后（"+mdIso(pendingDate)+"起）" : "删除整个固排") : "删除此课";
   delBtn.classList.remove("confirm");
   const skipBtn=document.getElementById("skipBtn");
   skipBtn.hidden = !(l.recurring && pendingDate);
@@ -667,7 +678,8 @@ function openDetail(id, dateStr){
       ? `每${DAY_NAMES[l.day]} ${fmtMin(l.start)}–${fmtMin(l.end)} <span class="pill" style="background:var(--accent);color:var(--accent-ink)">固排</span>`
       : `${esc(l.date)}（${DAY_NAMES[l.day??weekdayIdx(l.date)]}） ${fmtMin(l.start)}–${fmtMin(l.end)}`]);
   if(l.recurring && l.startDate) rows.push(["生效日", esc(l.startDate)+" 起"]);
-  if(l.recurring && (l.skips||[]).length) rows.push(["已跳过", (l.skips||[]).slice().sort().map(s=>esc(mdIso(s))).join("、")]);
+  if(l.recurring && untilOf(l)) rows.push(["已结束", esc(mdIso(untilOf(l)))+" 起不再上课"]);
+  if(l.recurring && realSkips(l).length) rows.push(["已跳过", realSkips(l).slice().sort().map(s=>esc(mdIso(s))).join("、")]);
   document.getElementById("d-body").innerHTML=rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("");
   document.getElementById("editBtn").hidden = false;   // everything is editable, 屏蔽/休假 included
   detailOverlay.hidden=false;
@@ -709,14 +721,28 @@ document.getElementById("delBtn").addEventListener("click", async ()=>{
   const btn=document.getElementById("delBtn");
   if(!deleteArmed){
     deleteArmed=true; btn.classList.add("confirm");
-    btn.textContent = pendingDelete.recurring ? "确认删除？将移除每周此固排" : "确认删除？";
+    btn.textContent = pendingDelete.recurring
+      ? "确认？"+mdIso(pendingDate||iso(new Date()))+" 及以后每周取消，之前的保留"
+      : "确认删除？";
     return;
   }
   btn.disabled=true;
   try{
-    const r=await client.from("lessons").delete().eq("id",pendingDelete.id);
+    const l=pendingDelete;
+    const cut=pendingDate||iso(new Date());
+    let r, msg;
+    if(l.recurring && !(l.startDate && cut<=l.startDate)){
+      // keep past weeks: end the 固排 from the clicked date onward
+      const skips=[...realSkips(l).filter(d=>d<cut), "until:"+cut];
+      r=await client.from("lessons").update({skips}).eq("id", l.id);
+      msg="已取消 "+mdIso(cut)+" 及以后的固排，之前的课保留";
+    }else{
+      // one-off lesson, or a 固排 cut at/before its first week: nothing to keep
+      r=await client.from("lessons").delete().eq("id", l.id);
+      msg="已删除";
+    }
     if(r.error) throw r.error;
-    detailOverlay.hidden=true; toast("已删除");
+    detailOverlay.hidden=true; toast(msg);
     await refetchAll();
   }catch(ex){
     const e2=document.getElementById("d-err");
