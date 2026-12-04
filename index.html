@@ -10,7 +10,7 @@
   --bg:#f6f5f1; --surface:#ffffff; --line:#e5e2d9; --grid-line:#edebe4;
   --fg:#1d1b27; --muted:#6f6b7e; --accent:#4b39d4; --accent-ink:#ffffff;
   --zj:#8a6ef0; --ys:#2a1fad; --yf:#e07a2d; --blk:#17151d; --vac:#718096; --chip-ink:#ffffff;
-  --today:#f0edff; --danger:#c23a3a; --ok:#1d7a4f; --neg-bg:#fbeaea; --off-bg:#eef0f3;
+  --today:#f0edff; --danger:#c23a3a; --ok:#1d7a4f; --neg-bg:#fbeaea; --neg-line:#efc4c4; --off-bg:#eef0f3; --ok-bg:#e4f4ec;
   --shadow:0 10px 30px rgba(24,18,60,.14);
 }
 /* Single-theme by design: always the white look, whatever the viewer's system setting. */
@@ -66,14 +66,18 @@ button{font:inherit; cursor:pointer}
 .fi{border:1px solid var(--line); border-left:4px solid var(--c,var(--accent)); border-radius:10px; padding:7px 10px 8px; display:grid; gap:1px}
 .fi-top{display:flex; align-items:center; gap:6px; min-width:0}
 .fi-tag{flex:none; font-size:10.5px; font-weight:900; border-radius:5px; padding:1px 6px; letter-spacing:.04em}
-.k-add{background:var(--today); color:var(--accent)}
-.k-edit{background:var(--today); color:var(--fg)}
+.k-add{background:var(--ok-bg); color:var(--ok)}
+.k-edit{background:var(--today); color:var(--accent)}
 .k-neg{background:var(--neg-bg); color:var(--danger)}
 .k-off{background:var(--off-bg); color:var(--vac)}
 .fi-name{font-weight:900; font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .fi-prog{flex:none; margin-left:auto; font-size:11px; color:var(--muted)}
 .fi-when{font-weight:700; font-size:13px; font-variant-numeric:tabular-nums}
 .fi-meta{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+.fi.cancel{background:var(--neg-bg); border-color:var(--neg-line); border-left-color:var(--danger)}
+.fi.cancel .fi-name,.fi.cancel .fi-when{color:var(--danger)}
+.fi-old{font-size:12px; font-weight:500; color:var(--muted); text-decoration:line-through; font-variant-numeric:tabular-nums}
+.fi-arrow{color:var(--accent); font-weight:900; margin-right:3px}
 .feed-empty{font-size:12.5px; color:var(--muted); padding:16px 4px 6px; text-align:center}
 @media (max-width:1100px){
   .main{grid-template-columns:minmax(0,1fr)}
@@ -690,8 +694,9 @@ document.getElementById("addForm").addEventListener("submit", async e=>{
                                 : dateStr+" "+fmtMin(start)+"–"+fmtMin(end);
     toast(editingId ? "已保存修改"+skipNote : (fixed ? "已添加"+what+"（固排，每"+DAY_NAMES[wd]+" "+fmtMin(start)+"–"+fmtMin(end)+"）"+skipNote : "已添加"+what+"："+when+skipNote));
     if(editingId){
-      await logActivity("修改", {id:editingId, student, manager, programme},
-        whenLabel({recurring:fixed, day:wd, date:dateStr, startDate:fixed?dateStr:null, start, end}));
+      const before = editingOriginal ? whenLabel(editingOriginal) : "";
+      const after  = whenLabel({recurring:fixed, day:wd, date:dateStr, startDate:fixed?dateStr:null, start, end});
+      await logActivity("修改", {id:editingId, student, manager, programme}, before ? before+" → "+after : after);
     }
     editingId=null; editingOriginal=null;
     await refetchAll();
@@ -887,7 +892,7 @@ function buildFeed(){
       const g=groups.get(key)||{ts, l, dates:[]}; g.dates.push(l.date); groups.set(key,g);
       continue;
     }
-    items.push({ts, kind: bk?"off":"add", tag: bk?(bk==="休假"?"休假":"屏蔽"):(l.recurring?"新增固排":"新增"),
+    items.push({ts, kind: bk?"off":"add", tag: bk?(bk==="休假"?"休假":"屏蔽"):(l.recurring?"固排加课 ✓":"加课 ✓"),
       name: bk?blockLabel(l):l.student, prog: bk?"":l.programme, when: whenLabel(l),
       manager: bk?"":l.manager, color: progColor(l.programme, l.blocked)});
   }
@@ -906,10 +911,10 @@ function buildFeed(){
     const ts=Date.parse(a.created_at);
     if(!(ts>=since)) continue;
     const isBlock=a.programme==="休假"||a.programme==="屏蔽";
-    items.push({ts, kind: a.action==="修改"?"edit":"neg", tag:a.action,
+    items.push({ts, kind: a.action==="修改"?"edit":"neg", tag: a.action==="修改"?"修改时间":a.action,
       name: a.student || (a.programme==="休假"?"Adrian 休假":"Adrian 屏蔽时段"),
       prog: isBlock?"":a.programme, when:a.when_text, manager: isBlock?"":a.manager,
-      color: progColor(a.programme, isBlock)});
+      color: a.action==="修改" ? progColor(a.programme, isBlock) : "var(--danger)"});
   }
   return items.sort((x,y)=>y.ts-x.ts);
 }
@@ -932,13 +937,18 @@ function renderFeed(){
       list.appendChild(h);
     }
     const li=document.createElement("li");
-    li.className="fi"; li.style.setProperty("--c", it.color);
+    li.className="fi"+(it.kind==="neg"?" cancel":""); li.style.setProperty("--c", it.color);
     const at=fmtMin(d.getHours()*60+d.getMinutes());
     li.innerHTML=
       `<div class="fi-top"><span class="fi-tag k-${it.kind}">${esc(it.tag)}</span>`+
       `<span class="fi-name">${esc(it.name)}</span>`+
       (it.prog?`<span class="fi-prog">${esc(it.prog)}</span>`:"")+`</div>`+
-      `<div class="fi-when">${esc(it.when)}</div>`+
+      (it.kind==="edit" && it.when.includes(" → ")
+        ? (()=>{ const [o,n]=it.when.split(" → ");
+                 return o===n
+                   ? `<div class="fi-when">${esc(n)}（时间不变）</div>`
+                   : `<div class="fi-old">原：${esc(o)}</div><div class="fi-when"><span class="fi-arrow">→</span>${esc(n)}</div>`; })()
+        : `<div class="fi-when">${esc(it.when)}</div>`)+
       `<div class="fi-meta">${it.manager?"学管："+esc(it.manager)+" · ":""}${at} 更新</div>`;
     list.appendChild(li);
   }
