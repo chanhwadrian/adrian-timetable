@@ -10,7 +10,7 @@
   --bg:#f6f5f1; --surface:#ffffff; --line:#e5e2d9; --grid-line:#edebe4;
   --fg:#1d1b27; --muted:#6f6b7e; --accent:#4b39d4; --accent-ink:#ffffff;
   --zj:#8a6ef0; --ys:#2a1fad; --yf:#e07a2d; --blk:#17151d; --vac:#718096; --chip-ink:#ffffff;
-  --today:#f0edff; --danger:#c23a3a; --ok:#1d7a4f;
+  --today:#f0edff; --danger:#c23a3a; --ok:#1d7a4f; --neg-bg:#fbeaea; --off-bg:#eef0f3;
   --shadow:0 10px 30px rgba(24,18,60,.14);
 }
 /* Single-theme by design: always the white look, whatever the viewer's system setting. */
@@ -23,7 +23,7 @@ body{
   font-size:14px; line-height:1.5;
 }
 .wrap{
-  max-width:1120px; margin:0 auto;
+  max-width:1460px; margin:0 auto;
   padding-left:max(16px, env(safe-area-inset-left,0px));
   padding-right:max(16px, env(safe-area-inset-right,0px));
   padding-block:0 48px;
@@ -50,7 +50,36 @@ button{font:inherit; cursor:pointer}
 .dot{width:11px; height:11px; border-radius:3.5px; display:inline-block}
 .banner{margin-top:12px; border:1px solid var(--line); border-left:4px solid var(--accent); background:var(--surface); border-radius:10px; padding:10px 14px; font-size:13px}
 .banner.warn{border-left-color:var(--danger)}
-.gridscroll{overflow-x:auto; margin-top:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
+/* timetable + 排课更新 side panel */
+.main{display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start; margin-top:12px}
+.feed{position:sticky; top:76px; background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  padding:14px 12px 12px; max-height:calc(100vh - 92px); overflow:auto; min-width:0}
+.feed-head{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:0 2px 10px; border-bottom:1px solid var(--line)}
+.feed-title{font-size:16px; font-weight:900; letter-spacing:.02em}
+.feed-sub{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+.seg-mini{display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex:none}
+.seg-mini button{border:none; background:var(--surface); color:var(--muted); font-size:12px; padding:3px 8px}
+.seg-mini button+button{border-left:1px solid var(--line)}
+.seg-mini button.on{background:var(--accent); color:var(--accent-ink); font-weight:700}
+.feed-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:7px}
+.fd-day{font-size:11.5px; font-weight:700; color:var(--muted); letter-spacing:.06em; padding:10px 2px 0}
+.fi{border:1px solid var(--line); border-left:4px solid var(--c,var(--accent)); border-radius:10px; padding:7px 10px 8px; display:grid; gap:1px}
+.fi-top{display:flex; align-items:center; gap:6px; min-width:0}
+.fi-tag{flex:none; font-size:10.5px; font-weight:900; border-radius:5px; padding:1px 6px; letter-spacing:.04em}
+.k-add{background:var(--today); color:var(--accent)}
+.k-edit{background:var(--today); color:var(--fg)}
+.k-neg{background:var(--neg-bg); color:var(--danger)}
+.k-off{background:var(--off-bg); color:var(--vac)}
+.fi-name{font-weight:900; font-size:14px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.fi-prog{flex:none; margin-left:auto; font-size:11px; color:var(--muted)}
+.fi-when{font-weight:700; font-size:13px; font-variant-numeric:tabular-nums}
+.fi-meta{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+.feed-empty{font-size:12.5px; color:var(--muted); padding:16px 4px 6px; text-align:center}
+@media (max-width:1100px){
+  .main{grid-template-columns:minmax(0,1fr)}
+  .feed{position:static; max-height:none}
+}
+.gridscroll{overflow-x:auto; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
 .grid{min-width:780px; display:grid; grid-template-columns:52px repeat(6,1fr)}
 .corner,.dayhead{position:sticky; top:0; z-index:5}
 .dayhead{padding:10px 6px 8px; text-align:center; border-bottom:1px solid var(--line); background:var(--surface); border-left:1px solid var(--grid-line)}
@@ -154,9 +183,27 @@ input:focus,select:focus{outline:2px solid var(--accent); outline-offset:-1px}
 
   <div id="banner" class="banner warn" hidden></div>
 
-  <div class="gridscroll">
-    <div class="grid" id="grid"></div>
-    <div class="loading-note" id="loadNote">正在载入课表…</div>
+  <div class="main">
+    <div class="gridscroll">
+      <div class="grid" id="grid"></div>
+      <div class="loading-note" id="loadNote">正在载入课表…</div>
+    </div>
+
+    <aside class="feed" aria-label="排课更新">
+      <div class="feed-head">
+        <div>
+          <div class="feed-title">排课更新</div>
+          <div class="feed-sub" id="feedSub">Adrian 排课表</div>
+        </div>
+        <div class="seg-mini" id="feedRange">
+          <button type="button" data-days="1">今天</button>
+          <button type="button" data-days="3">3天</button>
+          <button type="button" data-days="7">7天</button>
+        </div>
+      </div>
+      <ol class="feed-list" id="feedList"></ol>
+      <div class="feed-empty" id="feedEmpty" hidden>这段时间没有排课变动</div>
+    </aside>
   </div>
 </div>
 
@@ -642,6 +689,10 @@ document.getElementById("addForm").addEventListener("submit", async e=>{
     const when = dates.length>1 ? mdIso(dates[0])+" – "+mdIso(dates[dates.length-1])+"（共"+dates.length+"天）"
                                 : dateStr+" "+fmtMin(start)+"–"+fmtMin(end);
     toast(editingId ? "已保存修改"+skipNote : (fixed ? "已添加"+what+"（固排，每"+DAY_NAMES[wd]+" "+fmtMin(start)+"–"+fmtMin(end)+"）"+skipNote : "已添加"+what+"："+when+skipNote));
+    if(editingId){
+      await logActivity("修改", {id:editingId, student, manager, programme},
+        whenLabel({recurring:fixed, day:wd, date:dateStr, startDate:fixed?dateStr:null, start, end}));
+    }
     editingId=null; editingOriginal=null;
     await refetchAll();
   }catch(ex){
@@ -706,6 +757,7 @@ document.getElementById("skipBtn").addEventListener("click", async ()=>{
     if(r.error) throw r.error;
     detailOverlay.hidden=true;
     toast("已删除 "+mdIso(pendingDate)+" 这一次，其余周的固排不变");
+    await logActivity("取消一次", l, whenLabel({...l, recurring:false, date:pendingDate}));
     await refetchAll();
   }catch(ex){
     const e2=document.getElementById("d-err");
@@ -743,6 +795,11 @@ document.getElementById("delBtn").addEventListener("click", async ()=>{
     }
     if(r.error) throw r.error;
     detailOverlay.hidden=true; toast(msg);
+    if(l.recurring && msg!=="已删除"){
+      await logActivity("停止固排", l, "每"+DAY_NAMES[l.day]+" "+fmtMin(l.start)+"–"+fmtMin(l.end)+"（"+mdIso(cut)+"起）");
+    }else{
+      await logActivity(l.recurring?"删除固排":"删除", l, whenLabel(l));
+    }
     await refetchAll();
   }catch(ex){
     const e2=document.getElementById("d-err");
@@ -757,24 +814,141 @@ function mapRow(r){
     subject:r.subject, day:r.day, date:r.date,
     start:r.start_min, end:r.end_min,
     recurring:r.recurring, blocked:r.blocked, startDate:r.start_date,
-    skips:r.skips||[]
+    skips:r.skips||[], createdAt:r.created_at||null
   };
 }
 async function refetchAll(){
   if(!client) return;
   const note=document.getElementById("loadNote");
-  const [a,b]=await Promise.all([
+  const [a,b,c]=await Promise.all([
     client.from("lessons").select("*"),
-    client.from("managers").select("name")
+    client.from("managers").select("name"),
+    client.from("activity").select("*")
+      .gte("created_at", new Date(Date.now()-8*864e5).toISOString())
+      .order("created_at",{ascending:false}).limit(300)
   ]);
+  activityOk = !(c && c.error);
+  activity = activityOk ? (c.data||[]) : [];
   if(a.error){ note.hidden=false; note.textContent="课表载入出错："+a.error.message; return; }
   lessons=(a.data||[]).map(mapRow);
   if(!b.error) dbManagers=(b.data||[]).map(r=>r.name);
   note.hidden = lessons.length>0;
   if(lessons.length===0) note.textContent="暂无课程——点击任意空白时段即可加第一节课。";
   renderLessons();
+  renderFeed();
   if(!addOverlay.hidden) fillManagerOptions();
 }
+
+/* ================= 排课更新 feed ================= */
+// New lessons / 固排 / 休假 come straight from lessons.created_at.
+// Edits and cancellations come from the optional `activity` table (see setup.sql).
+let activity=[], activityOk=false;
+let feedDays=7;
+try{ const v=Number(localStorage.getItem("feedDays")); if([1,3,7].includes(v)) feedDays=v; }catch(_){}
+const WEEK_ALL=["周日","周一","周二","周三","周四","周五","周六"];
+
+function whenLabel(x){
+  const t=fmtMin(x.start)+"–"+fmtMin(x.end);
+  if(x.recurring){
+    const from = x.startDate && x.startDate>=iso(new Date()) ? "（"+mdIso(x.startDate)+"起）" : "";
+    return "每"+DAY_NAMES[x.day]+" "+t+from;
+  }
+  return mdIso(x.date)+"（"+DAY_NAMES[weekdayIdx(x.date)]+"）"+t;
+}
+function progColor(prog, blocked){
+  if(prog==="休假") return "var(--vac)";
+  if(prog==="屏蔽" || blocked) return "var(--blk)";
+  if(prog==="紫荆") return "var(--zj)";
+  if(prog==="扬帆") return "var(--yf)";
+  return "var(--ys)";
+}
+async function logActivity(action, l, whenText){
+  if(!client) return;
+  try{
+    await client.from("activity").insert({
+      action, student:l.student||"", manager:l.manager||"", programme:l.programme||"",
+      when_text:whenText||"", lesson_id:l.id?String(l.id):null
+    });
+  }catch(_){ /* table not set up yet: the feed still shows new lessons */ }
+}
+function feedSince(){
+  if(feedDays===1){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); }
+  return Date.now()-feedDays*864e5;
+}
+function buildFeed(){
+  const since=feedSince(), items=[], groups=new Map();
+  for(const l of lessons){
+    const ts=l.createdAt ? Date.parse(l.createdAt) : NaN;
+    if(!(ts>=since)) continue;
+    const bk=blockKind(l);
+    if(bk && !l.recurring){
+      // one multi-day 休假/屏蔽 is saved as several rows in one go: show it as one range
+      const key=l.createdAt+"|"+l.programme+"|"+l.start+"|"+l.end;
+      const g=groups.get(key)||{ts, l, dates:[]}; g.dates.push(l.date); groups.set(key,g);
+      continue;
+    }
+    items.push({ts, kind: bk?"off":"add", tag: bk?(bk==="休假"?"休假":"屏蔽"):(l.recurring?"新增固排":"新增"),
+      name: bk?blockLabel(l):l.student, prog: bk?"":l.programme, when: whenLabel(l),
+      manager: bk?"":l.manager, color: progColor(l.programme, l.blocked)});
+  }
+  for(const g of groups.values()){
+    g.dates.sort();
+    const l=g.l, bk=blockKind(l);
+    const t=(l.start<=START_MIN && l.end>=END_MIN) ? "全天" : fmtMin(l.start)+"–"+fmtMin(l.end);
+    const d0=g.dates[0], d1=g.dates[g.dates.length-1];
+    const range = g.dates.length>1
+      ? mdIso(d0)+" – "+mdIso(d1)+"（"+g.dates.length+"天）"
+      : mdIso(d0)+"（"+DAY_NAMES[weekdayIdx(d0)]+"）";
+    items.push({ts:g.ts, kind:"off", tag: bk==="休假"?"休假":"屏蔽", name: bk==="休假"?"Adrian 休假":"Adrian 屏蔽时段",
+      prog:"", when: range+" "+t, manager:"", color: progColor(l.programme, true)});
+  }
+  for(const a of activity){
+    const ts=Date.parse(a.created_at);
+    if(!(ts>=since)) continue;
+    const isBlock=a.programme==="休假"||a.programme==="屏蔽";
+    items.push({ts, kind: a.action==="修改"?"edit":"neg", tag:a.action,
+      name: a.student || (a.programme==="休假"?"Adrian 休假":"Adrian 屏蔽时段"),
+      prog: isBlock?"":a.programme, when:a.when_text, manager: isBlock?"":a.manager,
+      color: progColor(a.programme, isBlock)});
+  }
+  return items.sort((x,y)=>y.ts-x.ts);
+}
+function renderFeed(){
+  const list=document.getElementById("feedList");
+  if(!list) return;
+  const items=buildFeed();
+  const now=new Date();
+  document.getElementById("feedSub").textContent="更新至 "+mdIso(iso(now))+" "+fmtMin(now.getHours()*60+now.getMinutes());
+  document.querySelectorAll("#feedRange button").forEach(b=>b.classList.toggle("on", Number(b.dataset.days)===feedDays));
+  list.innerHTML="";
+  const today=iso(now), yest=iso(addDays(now,-1));
+  let lastDay="";
+  for(const it of items){
+    const d=new Date(it.ts), dk=iso(d);
+    if(dk!==lastDay){
+      lastDay=dk;
+      const h=document.createElement("li"); h.className="fd-day";
+      h.textContent = dk===today ? "今天" : dk===yest ? "昨天" : mdIso(dk)+"（"+WEEK_ALL[d.getDay()]+"）";
+      list.appendChild(h);
+    }
+    const li=document.createElement("li");
+    li.className="fi"; li.style.setProperty("--c", it.color);
+    const at=fmtMin(d.getHours()*60+d.getMinutes());
+    li.innerHTML=
+      `<div class="fi-top"><span class="fi-tag k-${it.kind}">${esc(it.tag)}</span>`+
+      `<span class="fi-name">${esc(it.name)}</span>`+
+      (it.prog?`<span class="fi-prog">${esc(it.prog)}</span>`:"")+`</div>`+
+      `<div class="fi-when">${esc(it.when)}</div>`+
+      `<div class="fi-meta">${it.manager?"学管："+esc(it.manager)+" · ":""}${at} 更新</div>`;
+    list.appendChild(li);
+  }
+  document.getElementById("feedEmpty").hidden = items.length>0;
+}
+document.querySelectorAll("#feedRange button").forEach(b=>b.addEventListener("click",()=>{
+  feedDays=Number(b.dataset.days);
+  try{ localStorage.setItem("feedDays", String(feedDays)); }catch(_){}
+  renderFeed();
+}));
 
 /* ================= boot ================= */
 fillTimeSelects();
@@ -792,6 +966,7 @@ if(SUPABASE_URL.startsWith("PASTE") || SUPABASE_ANON_KEY.startsWith("PASTE")){
   try{
     client.channel("rt-lessons")
       .on("postgres_changes",{event:"*",schema:"public",table:"lessons"},()=>refetchAll())
+      .on("postgres_changes",{event:"*",schema:"public",table:"activity"},()=>refetchAll())
       .subscribe();
   }catch(_){}
   // safety nets: refresh when tab regains focus, and every 60 s

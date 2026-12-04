@@ -93,3 +93,24 @@ insert into lessons (student, manager, programme, subject, day, start_min, end_m
   ('张锐堃',  'Adrian', '跃升/灯塔','管理',          5,  810,  930, true, false),  -- 13:30–15:30
   ('顾宸溪',  'Adrian', '紫荆',    'IGCSE 经济',    5,  930, 1050, true, false),  -- 15:30–17:30
   ('',        'Adrian', '',        '',             5, 1170, 1260, true, true);   -- 屏蔽 19:30–21:00
+
+-- ---------- 排课更新 log (cancellations / edits shown in the right-hand panel) ----------
+-- Safe to run on its own, and safe to re-run.
+create table if not exists activity (
+  id         uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  action     text not null default '',   -- 修改 / 取消一次 / 停止固排 / 删除 / 删除固排
+  student    text not null default '',
+  manager    text not null default '',
+  programme  text not null default '',
+  when_text  text not null default '',
+  lesson_id  text
+);
+alter table activity enable row level security;
+drop policy if exists "open read"   on activity;
+drop policy if exists "open insert" on activity;
+create policy "open read"   on activity for select using (true);
+create policy "open insert" on activity for insert with check (true);
+do $$ begin
+  alter publication supabase_realtime add table activity;
+exception when others then null; end $$;
