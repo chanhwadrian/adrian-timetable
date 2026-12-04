@@ -78,6 +78,7 @@ button{font:inherit; cursor:pointer}
 .fi.cancel .fi-name,.fi.cancel .fi-when{color:var(--danger)}
 .fi-old{font-size:12px; font-weight:500; color:var(--muted); text-decoration:line-through; font-variant-numeric:tabular-nums}
 .fi-arrow{color:var(--accent); font-weight:900; margin-right:3px}
+.feed-note{margin-top:10px; font-size:11.5px; color:var(--danger); background:var(--neg-bg); border-radius:8px; padding:7px 9px}
 .feed-empty{font-size:12.5px; color:var(--muted); padding:16px 4px 6px; text-align:center}
 @media (max-width:1100px){
   .main{grid-template-columns:minmax(0,1fr)}
@@ -207,6 +208,7 @@ input:focus,select:focus{outline:2px solid var(--accent); outline-offset:-1px}
       </div>
       <ol class="feed-list" id="feedList"></ol>
       <div class="feed-empty" id="feedEmpty" hidden>这段时间没有排课变动</div>
+      <div class="feed-note" id="feedNote" hidden>取消排课 / 修改记录尚未启用：需在 Supabase 运行一次 activity 表的 SQL（见 setup.sql 末尾）。</div>
     </aside>
   </div>
 </div>
@@ -848,8 +850,7 @@ async function refetchAll(){
 // New lessons / 固排 / 休假 come straight from lessons.created_at.
 // Edits and cancellations come from the optional `activity` table (see setup.sql).
 let activity=[], activityOk=false;
-let feedDays=7;
-try{ const v=Number(localStorage.getItem("feedDays")); if([1,3,7].includes(v)) feedDays=v; }catch(_){}
+let feedDays=1;   // always opens on 今天
 const WEEK_ALL=["周日","周一","周二","周三","周四","周五","周六"];
 
 function whenLabel(x){
@@ -911,7 +912,7 @@ function buildFeed(){
     const ts=Date.parse(a.created_at);
     if(!(ts>=since)) continue;
     const isBlock=a.programme==="休假"||a.programme==="屏蔽";
-    items.push({ts, kind: a.action==="修改"?"edit":"neg", tag: a.action==="修改"?"修改时间":a.action,
+    items.push({ts, kind: a.action==="修改"?"edit":"neg", tag: a.action==="修改"?"修改时间":"取消排课",
       name: a.student || (a.programme==="休假"?"Adrian 休假":"Adrian 屏蔽时段"),
       prog: isBlock?"":a.programme, when:a.when_text, manager: isBlock?"":a.manager,
       color: a.action==="修改" ? progColor(a.programme, isBlock) : "var(--danger)"});
@@ -953,10 +954,10 @@ function renderFeed(){
     list.appendChild(li);
   }
   document.getElementById("feedEmpty").hidden = items.length>0;
+  document.getElementById("feedNote").hidden = activityOk;
 }
 document.querySelectorAll("#feedRange button").forEach(b=>b.addEventListener("click",()=>{
   feedDays=Number(b.dataset.days);
-  try{ localStorage.setItem("feedDays", String(feedDays)); }catch(_){}
   renderFeed();
 }));
 
